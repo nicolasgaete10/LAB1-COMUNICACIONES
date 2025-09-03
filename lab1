@@ -1,0 +1,109 @@
+% Parámetros
+A = 1; fe = 1000; f_simulacion = 100000; t_final = 0.01;
+t = 0:1/f_simulacion:t_final;
+m_t = A * sin(2*pi*fe*t);
+
+fs = 5000; Ts = 1/fs; d = 0.2; tau = d*Ts;
+
+% Instantes de muestreo
+n = 0:floor(t_final/Ts);
+t_muestras = n*Ts;
+
+
+tren_pulsos = (square(2*pi*fs*t, d*100) + 1)/2;
+
+% Señal PAM Natural
+pam_natural = tren_pulsos .* m_t;
+
+% PAM Instantáneo (Flat-top)
+pam_instantaneo = zeros(size(t));  
+valor_actual = 0;                 
+
+for i = 1:length(t)
+    if tren_pulsos(i) == 1         
+        if valor_actual == 0       
+            valor_actual = m_t(i); 
+        end
+        pam_instantaneo(i) = valor_actual;  
+    else
+        valor_actual = 0;          
+        pam_instantaneo(i) = 0;   
+    end
+end
+
+% =======================
+% TRANSFORMADAS DE FOURIER
+% =======================
+
+N = length(t);                  % número de muestras
+f = (0:N-1)*(f_simulacion/N);   % vector de frecuencias en Hz
+
+% FFT de cada señal
+M_f        = abs(fft(m_t))/N;
+PAMnat_f   = abs(fft(pam_natural))/N;
+PAMinst_f  = abs(fft(pam_instantaneo))/N;
+
+% Solo la mitad positiva
+half = 1:floor(N/2);
+
+% ================================
+% Figura 1: Señales en el dominio del tiempo
+% ================================
+figure;
+
+% Señal original
+subplot(3,1,1);
+plot(t, m_t, 'b');
+title('Señal Original m(t)');
+xlabel('Tiempo (s)');
+ylabel('Amplitud');
+xlim([0 3/fe]); % mostrar solo 3 periodos
+grid on;
+
+% PAM Natural
+subplot(3,1,2);
+plot(t, pam_natural, 'r');
+title(['PAM Natural']);
+xlabel('Tiempo (s)');
+ylabel('Amplitud');
+xlim([0 3/fe]);
+grid on;
+
+% PAM Instantáneo
+subplot(3,1,3);
+plot(t, pam_instantaneo, 'm');
+title(['PAM Instantáneo (Flat-top)']);
+xlabel('Tiempo (s)');
+ylabel('Amplitud');
+xlim([0 3/fe]);
+grid on;
+
+
+% ================================
+% Figura 2: Espectros (FFT)
+% ================================
+figure;
+
+% Señal original en frecuencia
+subplot(3,1,1);
+plot(f(half), M_f(half), 'b');
+title('FFT de la señal original m(t)');
+xlabel('Frecuencia (Hz)');
+ylabel('|M(f)|');
+grid on;
+
+% PAM Natural en frecuencia
+subplot(3,1,2);
+plot(f(half), PAMnat_f(half), 'r');
+title('FFT de la PAM Natural');
+xlabel('Frecuencia (Hz)');
+ylabel('|PAM_{nat}(f)|');
+grid on;
+
+% PAM Instantáneo en frecuencia
+subplot(3,1,3);
+plot(f(half), PAMinst_f(half), 'm');
+title('FFT de la PAM Instantánea (Flat-top)');
+xlabel('Frecuencia (Hz)');
+ylabel('|PAM_{inst}(f)|');
+grid on;
