@@ -104,6 +104,116 @@ grid on;
 subplot(3,1,3);
 plot(f(half), PAMinst_f(half), 'm');
 title('FFT de la PAM Instantánea (Flat-top)');
+
+% ====================================
+% MODULACIÓN PCM - CONFIGURABLE
+% ====================================
+N_bits = 16; 
+
+% Extraer muestras de la señal PAM instantánea
+muestras_pam = zeros(1, length(n));
+for i = 1:length(n)
+    idx = find(t >= t_muestras(i), 1);
+    if ~isempty(idx)
+        muestras_pam(i) = pam_instantaneo(idx);
+    end
+end
+
+% Normalizar muestras al rango [0, 1]
+muestras_normalizadas = (muestras_pam + A) / (2*A);
+
+% Cuantización
+niveles_cuantizacion = 2^N_bits;
+paso_cuantizacion = 1 / (niveles_cuantizacion - 1);
+
+% Cuantizar las muestras
+muestras_cuantizadas = zeros(1, length(muestras_normalizadas));
+indices_cuantizados = zeros(1, length(muestras_normalizadas));
+
+for i = 1:length(muestras_normalizadas)
+    % Encontrar el nivel de cuantización más cercano
+    nivel = round(muestras_normalizadas(i) / paso_cuantizacion);
+    nivel = max(0, min(nivel, niveles_cuantizacion - 1)); % Limitar al rango
+    muestras_cuantizadas(i) = nivel * paso_cuantizacion;
+    indices_cuantizados(i) = nivel;
+end
+
+% Desnormalizar las muestras cuantizadas
+muestras_cuantizadas_desnorm = muestras_cuantizadas * (2*A) - A;
+
+% GRÁFICO a): m(t), m_inst(t) y m_cuant(t)
+% ====================================
+
+figure('Position', [100, 100, 800, 600]);
+
+% Señal original m(t)
+plot(t, m_t, 'b-', 'LineWidth', 1.5, 'DisplayName', 'm(t) (señal original)');
+hold on;
+
+% Señal PAM instantánea m_inst(t)
+plot(t, pam_instantaneo, 'm-', 'LineWidth', 1.2, 'DisplayName', 'm_{inst}(t) (PAM instantáneo)');
+
+% Señal PAM cuantificada (reconstruida a partir de muestras)
+% Crear señal escalonada para representar la cuantización
+pam_cuantificado = zeros(size(t));
+for i = 1:length(t_muestras)
+    if i < length(t_muestras)
+        idx_range = find(t >= t_muestras(i) & t < t_muestras(i+1));
+    else
+        idx_range = find(t >= t_muestras(i));
+    end
+    pam_cuantificado(idx_range) = muestras_cuantizadas_desnorm(i);
+end
+
+plot(t, pam_cuantificado, 'r-', 'LineWidth', 1.5, 'DisplayName', 'm_{cuant}(t) (PAM cuantificado)');
+
+title(['a) Señal original, PAM instantáneo y PAM cuantificado (', num2str(N_bits), ' bits)']);
+xlabel('Tiempo (s)');
+ylabel('Amplitud');
+xlim([0 3/fe]);
+legend('Location', 'best');
+grid on;
+hold off;
+
+% ====================================
+% GRÁFICO b): Error de cuantización
+% ====================================
+
+figure('Position', [100, 100, 800, 400]);
+
+% Calcular error de cuantización para cada muestra
+error_cuantizacion = muestras_pam - muestras_cuantizadas_desnorm;
+
+% Graficar error de cuantización
+stem(t_muestras, error_cuantizacion, 'k', 'filled', 'LineWidth', 1.5, 'MarkerSize', 5);
+hold on;
+
+% Línea de referencia en cero
+plot([0 t_final], [0 0], 'r--', 'LineWidth', 1.2, 'DisplayName', 'Error cero');
+
+title('b) Error de cuantización por muestra');
+xlabel('Tiempo (s)');
+ylabel('Error de cuantización');
+xlim([0 3/fe]);
+grid on;
+
+% Calcular estadísticas del error
+error_max = max(abs(error_cuantizacion));
+error_promedio = mean(abs(error_cuantizacion));
+error_rms = sqrt(mean(error_cuantizacion.^2));
+
+fprintf('\n=== ESTADÍSTICAS DEL ERROR DE CUANTIZACIÓN ===\n');
+fprintf('Error máximo: %.4f V\n', error_max);
+fprintf('Error promedio absoluto: %.4f V\n', error_promedio);
+fprintf('Error RMS: %.4f V\n', error_rms);
+fprintf('Resolución de cuantización: %.4f V\n', paso_cuantizacion * (2*A));
+
+% Mostrar algunas muestras con sus errores
+fprintf('\nPrimeras 5 muestras con error:\n');
+for i = 1:min(5, length(muestras_pam))
+    fprintf('Muestra %d: Original=%.4fV, Cuantizada=%.4fV, Error=%.4fV\n', ...
+        i, muestras_pam(i), muestras_cuantizadas_desnorm(i), error_cuantizacion(i));
+end
 xlabel('Frecuencia (Hz)');
 ylabel('|PAM_{inst}(f)|');
 grid on;
